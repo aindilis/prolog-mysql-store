@@ -1,0 +1,123 @@
+prolog-mysql-store -- installation
+==================================
+
+prolog-mysql-store keeps Prolog terms in a MariaDB or MySQL database
+through ODBC.  These steps are for Debian 13 (trixie) or newer; other
+Debian-based systems with SWI-Prolog 9 should work the same way.
+
+Commands starting with "sudo" need administrator rights.  After each
+step, "Check:" says how to tell it worked.
+
+
+1. Build and install the package
+--------------------------------
+
+From a source checkout:
+
+    sudo apt install git dpkg-dev swi-prolog-nox swi-prolog-odbc
+    git clone https://github.com/aindilis/prolog-mysql-store
+    cd prolog-mysql-store
+    dpkg-buildpackage -us -uc -b
+    sudo apt install ../prolog-mysql-store_*_all.deb
+
+Check:
+
+    dpkg -l prolog-mysql-store | grep ^ii
+
+prints one line with the version.  The library is installed under
+/usr/share/prolog-mysql-store/prolog and the command
+prolog-mysql-store-setup under /usr/bin.
+
+Check that the library loads (no database needed yet):
+
+    swipl -g "asserta(user:file_search_path(library,'/usr/share/prolog-mysql-store/prolog')), use_module(library(mysql_store)), writeln(ok), halt"
+
+prints only "ok".
+
+
+2. Install the database server and ODBC driver
+----------------------------------------------
+
+The server is only needed on the machine that holds the data.
+
+    sudo apt install mariadb-server odbc-mariadb unixodbc openssl
+
+Check:
+
+    systemctl is-active mariadb
+
+prints "active".
+
+
+3. Keep the database off the network
+------------------------------------
+
+Debian's MariaDB listens only on this machine by default.  To make that
+explicit, so a later configuration change cannot undo it:
+
+    printf '[mysqld]\nbind-address = 127.0.0.1\n' | sudo tee /etc/mysql/mariadb.conf.d/99-local-only.cnf
+    sudo systemctl restart mariadb
+
+Check:
+
+    sudo ss -ltnp | grep -E 'mariadbd|mysqld'
+
+shows only 127.0.0.1:3306 as the local address (not 0.0.0.0:3306, *:3306
+or [::]:3306), and
+
+    sudo mariadb -e "SELECT User, Host FROM mysql.user"
+
+shows only "localhost" in the Host column.
+
+
+4. Create a database, user and DSN
+----------------------------------
+
+prolog-mysql-store-setup does this for the user who runs it.  See what it
+would do first:
+
+    prolog-mysql-store-setup --dry-run
+
+then run it:
+
+    prolog-mysql-store-setup
+
+By default it creates database prolog_store and database user prolog with
+a generated password, loads the schema, adds the DSN [prolog_store] to
+~/.odbc.ini (readable only by you) and tests the connection.  Use --db,
+--user and --dsn for other names; --help lists all options.  Running it
+again is safe: existing databases, users and DSNs are left alone.
+
+Check: the run ends with
+
+    isql: connected
+    SWI-Prolog odbc: connected
+    Done.
+
+
+5. Use it from Prolog
+---------------------
+
+    :- asserta(user:file_search_path(library,
+                   '/usr/share/prolog-mysql-store/prolog')).
+    :- use_module(library(mysql_store)).
+
+    ?- store_connect(prolog_store, localhost, prolog_store, prolog, '').
+    ?- store_assert(prolog_store, kb:likes(alice, tea)).
+    ?- store_call(prolog_store, kb:likes(Who, What)).
+
+The first argument of every store_* predicate is the DSN name; the other
+store_connect/5 arguments are taken from the DSN.  README.md and the guides
+in /usr/share/doc/prolog-mysql-store describe the rest of the API.
+
+
+Removing it
+-----------
+
+    sudo apt remove prolog-mysql-store
+
+leaves the database alone.  To remove the data as well:
+
+    sudo mariadb -e "DROP DATABASE prolog_store; DROP USER 'prolog'@'localhost'"
+
+and delete the [prolog_store] section from ~/.odbc.ini.

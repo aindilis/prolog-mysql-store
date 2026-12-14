@@ -29,7 +29,7 @@ binary-indep: build-indep
 	install -m 644 tests.pl test_variable_support.pl $(SHARE)/tests/
 	install -m 644 example_filesystem_ops.pl $(SHARE)/examples/
 	install -m 644 odbc.ini.example $(DOC)/examples/
-	install -m 644 README.md README_VARIABLE_SUPPORT.md debian/README.Debian $(DOC)/
+	install -m 644 README.md INSTALL.txt README_VARIABLE_SUPPORT.md debian/README.Debian $(DOC)/
 	install -m 644 docs/*.md $(DOC)/
 	install -m 644 docs/original/* $(DOC)/original/
 	dpkg-parsechangelog -SVersion > $(SHARE)/VERSION
