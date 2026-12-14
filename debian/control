@@ -1,0 +1,24 @@
+Source: prolog-mysql-store
+Section: misc
+Priority: optional
+Maintainer: Andrew Dougherty <552578+aindilis@users.noreply.github.com>
+Build-Depends: dpkg-dev (>= 1.19.0)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/aindilis/prolog-mysql-store
+
+Package: prolog-mysql-store
+Architecture: all
+Depends: swi-prolog-nox (>= 9.0), swi-prolog-odbc
+Suggests: odbc-mariadb, mariadb-server, unixodbc
+Description: MySQL/MariaDB-backed persistent term store for SWI-Prolog
+ prolog-mysql-store keeps Prolog terms, including nested terms, lists and
+ terms with variables, in a MySQL or MariaDB database through ODBC, with
+ assert, retract, retractall and query operations per named context,
+ argument indexing and an in-memory cache.  Clause and template modules
+ add stored rules and pattern-based retraction.
+ .
+ The library is installed under /usr/share/prolog-mysql-store/prolog;
+ add that directory to the library search path to load
+ library(mysql_store).  A database server and an ODBC driver are only
+ needed on the machine that runs the store; see README.Debian.

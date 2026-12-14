@@ -1,0 +1,42 @@
+prolog-mysql-store for Debian
+=============================
+
+Loading the library
+-------------------
+
+The modules live in /usr/share/prolog-mysql-store/prolog, which is not on
+SWI-Prolog's library path by default.  Add it before loading:
+
+    :- asserta(user:file_search_path(library,
+                   '/usr/share/prolog-mysql-store/prolog')).
+    :- use_module(library(mysql_store)).
+
+Check that it loads (no database needed):
+
+    swipl -g "asserta(user:file_search_path(library,'/usr/share/prolog-mysql-store/prolog')), use_module(library(mysql_store)), writeln(ok), halt"
+
+Database setup (only on the machine that runs the store)
+--------------------------------------------------------
+
+1. Install a server and the ODBC driver:
+
+       sudo apt install mariadb-server odbc-mariadb unixodbc
+
+2. Create a database and user, then load the schema:
+
+       sudo mysql -e "CREATE DATABASE prolog_store; CREATE USER 'prolog'@'localhost' IDENTIFIED BY '<password>'; GRANT ALL ON prolog_store.* TO 'prolog'@'localhost';"
+       mysql -u prolog -p prolog_store < /usr/share/prolog-mysql-store/sql/schema.sql
+
+3. Copy /usr/share/doc/prolog-mysql-store/examples/odbc.ini.example to
+   ~/.odbc.ini, set the password, and set Driver to the name the driver
+   registered in /etc/odbcinst.ini (for odbc-mariadb this is usually
+   "MariaDB Unicode").  Check with:
+
+       isql -v mydb prolog '<password>'
+
+Tests
+-----
+
+/usr/share/prolog-mysql-store/tests holds the test scripts.  They need the
+database above and expect the DSN "mydb"; tests.pl also connects with the
+credentials written in it, so edit a copy before running it.

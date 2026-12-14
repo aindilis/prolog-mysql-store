@@ -1,0 +1,9 @@
+prolog-mysql-store (1.0.0) unstable; urgency=medium
+
+  * Debian packaging (no debhelper; builds with dpkg-dev alone).  Library
+    under /usr/share/prolog-mysql-store/prolog, SQL schema under
+    /usr/share/prolog-mysql-store/sql, test and example scripts under
+    /usr/share/prolog-mysql-store/{tests,examples}.
+  * The committed .odbc.ini is replaced by odbc.ini.example (no password).
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Mon, 14 Dec 2026 15:10:00 -0500

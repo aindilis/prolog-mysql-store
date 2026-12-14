@@ -1,0 +1,44 @@
+#!/usr/bin/make -f
+# prolog-mysql-store is pure SWI-Prolog: nothing to compile.
+# Uses only dpkg-dev (no debhelper), like spse4 and plpa.
+# Tests need a live database, so none run at build time (see README.Debian).
+
+PKG   := prolog-mysql-store
+DEST  := debian/$(PKG)
+SHARE := $(DEST)/usr/share/$(PKG)
+DOC   := $(DEST)/usr/share/doc/$(PKG)
+
+build build-arch build-indep:
+	@true
+
+clean:
+	rm -rf $(DEST) debian/files debian/*.substvars
+
+binary-arch:
+	@echo "no architecture-dependent packages"
+
+binary-indep: build-indep
+	rm -rf $(DEST)
+	install -d $(SHARE)/prolog $(SHARE)/sql $(SHARE)/tests $(SHARE)/examples \
+	           $(DOC)/examples $(DOC)/original
+	install -m 644 prolog/*.pl $(SHARE)/prolog/
+	install -m 644 pack.pl $(SHARE)/
+	install -m 644 docs/schema.sql $(SHARE)/sql/
+	install -m 644 tests.pl test_variable_support.pl $(SHARE)/tests/
+	install -m 644 example_filesystem_ops.pl $(SHARE)/examples/
+	install -m 644 odbc.ini.example $(DOC)/examples/
+	install -m 644 README.md README_VARIABLE_SUPPORT.md debian/README.Debian $(DOC)/
+	install -m 644 docs/*.md $(DOC)/
+	install -m 644 docs/original/* $(DOC)/original/
+	dpkg-parsechangelog -SVersion > $(SHARE)/VERSION
+	install -m 644 debian/copyright $(DOC)/
+	gzip -9n -c debian/changelog > $(DOC)/changelog.gz
+	find $(DEST) -type d -exec chmod 755 {} +
+	install -d $(DEST)/DEBIAN
+	dpkg-gencontrol -p$(PKG) -P$(DEST)
+	cd $(DEST) && find usr -type f -exec md5sum {} + | sort -k2 > DEBIAN/md5sums
+	dpkg-deb --root-owner-group --build $(DEST) ..
+
+binary: binary-indep binary-arch
+
+.PHONY: build build-arch build-indep clean binary binary-arch binary-indep
