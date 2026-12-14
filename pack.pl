@@ -1,5 +1,5 @@
 name(prolog_mysql_store).
-version('1.0.1').
+version('1.0.2').
 title('MySQL-backed persistent term store for SWI-Prolog').
 keywords([mysql, odbc, persistence, store, knowledge]).
 % Developed by Andrew Dougherty in collaboration with Claude (Anthropic).

@@ -19,6 +19,8 @@ binary-arch:
 
 binary-indep: build-indep
 	rm -rf $(DEST)
+	install -d $(DEST)/usr/bin
+	install -m 755 bin/prolog-mysql-store-setup $(DEST)/usr/bin/
 	install -d $(SHARE)/prolog $(SHARE)/sql $(SHARE)/tests $(SHARE)/examples \
 	           $(DOC)/examples $(DOC)/original
 	install -m 644 prolog/*.pl $(SHARE)/prolog/

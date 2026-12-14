@@ -1,0 +1,280 @@
+#!/bin/bash
+# prolog-mysql-store-setup -- create a MariaDB/MySQL database, user and ODBC
+# DSN for prolog-mysql-store, load the schema, and test the connection.
+#
+# Safe to run twice: an existing database is never reloaded unless it is
+# empty, an existing DSN is tested rather than rewritten, and an existing
+# database user is never given a new password unless --reset-password.
+#
+# Run with --help for options.
+
+set -euo pipefail
+
+PROG=prolog-mysql-store-setup
+SHARE=/usr/share/prolog-mysql-store
+
+DB=prolog_store
+DBUSER=prolog
+DSN=
+HOST=localhost
+ODBC_INI="$HOME/.odbc.ini"
+DRIVER=
+ADMIN_CMD="sudo mariadb"
+SCHEMAS=()
+DRY_RUN=0
+ASSUME_YES=0
+RESET_PW=0
+
+usage() {
+    cat <<EOF
+Usage: $PROG [options]
+
+Creates a database and user for prolog-mysql-store, loads the schema into
+the database if it is empty, writes an ODBC DSN to ~/.odbc.ini (mode 600)
+and tests the connection.
+
+Options:
+  --db NAME           database name            (default: $DB)
+  --user NAME         database user            (default: $DBUSER)
+  --dsn NAME          ODBC DSN name            (default: same as --db)
+  --schema FILE       SQL file to load into an empty database; repeat for
+                      several, loaded in order (default: $SHARE/sql/schema.sql)
+  --driver NAME       ODBC driver name from /etc/odbcinst.ini
+                      (default: detected, preferring "MariaDB Unicode")
+  --admin-cmd CMD     command that opens an admin SQL session
+                      (default: "$ADMIN_CMD")
+  --odbc-ini FILE     where to write the DSN   (default: ~/.odbc.ini)
+  --reset-password    if the database user already exists, give it a new
+                      password (other DSNs using that user will stop working)
+  --dry-run           show what would be done, change nothing
+  -y, --yes           don't ask for confirmation
+  -h, --help          this text
+
+Names may use only letters, digits and underscores.
+
+Needs: mariadb-server (or a MySQL server), odbc-mariadb, unixodbc, openssl.
+  sudo apt install mariadb-server odbc-mariadb unixodbc openssl
+EOF
+}
+
+say()  { printf '%s\n' "$*"; }
+step() { printf '\n== %s\n' "$*"; }
+die()  { printf '%s: error: %s\n' "$PROG" "$*" >&2; exit 1; }
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --db)             DB=${2:?}; shift 2 ;;
+        --user)           DBUSER=${2:?}; shift 2 ;;
+        --dsn)            DSN=${2:?}; shift 2 ;;
+        --schema)         SCHEMAS+=("${2:?}"); shift 2 ;;
+        --driver)         DRIVER=${2:?}; shift 2 ;;
+        --admin-cmd)      ADMIN_CMD=${2:?}; shift 2 ;;
+        --odbc-ini)       ODBC_INI=${2:?}; shift 2 ;;
+        --reset-password) RESET_PW=1; shift ;;
+        --dry-run)        DRY_RUN=1; shift ;;
+        -y|--yes)         ASSUME_YES=1; shift ;;
+        -h|--help)        usage; exit 0 ;;
+        *)                usage >&2; die "unknown option: $1" ;;
+    esac
+done
+
+DSN=${DSN:-$DB}
+[ ${#SCHEMAS[@]} -gt 0 ] || SCHEMAS=("$SHARE/sql/schema.sql")
+
+for n in "$DB" "$DBUSER" "$DSN"; do
+    [[ "$n" =~ ^[A-Za-z0-9_]+$ ]] || die "bad name '$n': use letters, digits and underscores only"
+done
+for f in "${SCHEMAS[@]}"; do
+    [ -r "$f" ] || die "schema file not readable: $f"
+done
+
+# --- admin SQL helpers ------------------------------------------------------
+# shellcheck disable=SC2086  # ADMIN_CMD is a command line, split on purpose
+admin_sql()   { $ADMIN_CMD -N -B -e "$1"; }
+# shellcheck disable=SC2086
+admin_query() { $ADMIN_CMD -N -B -e "$1" 2>/dev/null; }
+
+run() {  # run a command, or show it under --dry-run
+    if [ "$DRY_RUN" = 1 ]; then say "  [dry-run] $*"; else "$@"; fi
+}
+
+# --- 1. prerequisites -------------------------------------------------------
+step "Checking prerequisites"
+missing=()
+command -v mariadb >/dev/null 2>&1 || command -v mysql >/dev/null 2>&1 || missing+=(mariadb-client)
+{ command -v isql >/dev/null 2>&1 && command -v odbcinst >/dev/null 2>&1; } || missing+=(unixodbc)
+command -v openssl  >/dev/null 2>&1 || missing+=(openssl)
+if [ ${#missing[@]} -gt 0 ]; then
+    say "  missing: ${missing[*]}"
+    say "  install with: sudo apt install mariadb-server odbc-mariadb unixodbc openssl"
+    [ "$DRY_RUN" = 1 ] || exit 2
+else
+    say "  ok"
+fi
+CLIENT=$(command -v mariadb || command -v mysql || echo mariadb)
+
+# --- 2. ODBC driver ---------------------------------------------------------
+step "Finding the ODBC driver"
+if [ -z "$DRIVER" ]; then
+    drivers=$(odbcinst -q -d 2>/dev/null | tr -d '[]' || true)
+    if grep -qx 'MariaDB Unicode' <<<"$drivers"; then
+        DRIVER='MariaDB Unicode'
+    else
+        DRIVER=$(grep -i -m1 -E 'mariadb|mysql' <<<"$drivers" || true)
+    fi
+fi
+if [ -z "$DRIVER" ]; then
+    say "  no MariaDB/MySQL ODBC driver registered in /etc/odbcinst.ini"
+    say "  install with: sudo apt install odbc-mariadb"
+    [ "$DRY_RUN" = 1 ] && DRIVER='MariaDB Unicode' || exit 2
+fi
+say "  driver: $DRIVER"
+
+# --- 3. existing DSN? -------------------------------------------------------
+step "Checking for an existing DSN [$DSN] in $ODBC_INI"
+dsn_exists=0
+if [ -f "$ODBC_INI" ] && grep -qx "\[$DSN\]" "$ODBC_INI"; then
+    dsn_exists=1
+    say "  [$DSN] already exists; it will be tested, not rewritten"
+else
+    say "  not present; it will be added"
+fi
+
+# --- 4. server, database, user ----------------------------------------------
+step "Checking the database server (via: $ADMIN_CMD)"
+if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] would run: $ADMIN_CMD -e 'SELECT 1'"
+    db_exists=0; user_exists=0; table_count=0
+else
+    # Let sudo ask for its password up front, where the prompt is visible.
+    case "$ADMIN_CMD" in sudo\ *) sudo -v ;; esac
+    admin_query "SELECT 1" >/dev/null || die "cannot reach the server with '$ADMIN_CMD' (is mariadb-server installed and running?)"
+    say "  ok"
+    db_exists=$(admin_query "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$DB'")
+    user_exists=$(admin_query "SELECT COUNT(*) FROM mysql.user WHERE User='$DBUSER' AND Host='$HOST'")
+    table_count=$(admin_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB'")
+fi
+
+PW=
+need_pw=0
+if [ "$user_exists" = 0 ]; then
+    need_pw=1
+elif [ "$dsn_exists" = 0 ]; then
+    if [ "$RESET_PW" = 1 ]; then
+        need_pw=1
+    else
+        die "database user '$DBUSER'@'$HOST' already exists, but there is no DSN [$DSN] holding its password.
+  Either use another --user, add [$DSN] to $ODBC_INI by hand, or rerun with --reset-password
+  (any other DSN using '$DBUSER' will then need the new password)."
+    fi
+fi
+[ "$need_pw" = 1 ] && PW=$(openssl rand -hex 16)
+
+step "Plan"
+say "  database : $DB  ($([ "$db_exists" = 1 ] && echo "exists, $table_count tables" || echo "will be created"))"
+say "  user     : $DBUSER@$HOST  ($([ "$user_exists" = 1 ] && { [ "$need_pw" = 1 ] && echo "exists, password will be reset" || echo "exists, unchanged"; } || echo "will be created"))"
+if [ "$table_count" = 0 ]; then
+    say "  schema   : will load ${SCHEMAS[*]}"
+else
+    say "  schema   : database not empty, nothing loaded"
+fi
+say "  DSN      : [$DSN] in $ODBC_INI  ($([ "$dsn_exists" = 1 ] && echo "exists, unchanged" || echo "will be added"))"
+
+if [ "$DRY_RUN" = 0 ] && [ "$ASSUME_YES" = 0 ]; then
+    read -r -p $'\nProceed? [y/N] ' ans
+    [[ "$ans" =~ ^[Yy] ]] || { say "Nothing changed."; exit 0; }
+fi
+
+step "Creating database and user"
+if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] CREATE DATABASE IF NOT EXISTS \`$DB\` CHARACTER SET utf8mb4"
+    say "  [dry-run] CREATE USER / ALTER USER '$DBUSER'@'$HOST' IDENTIFIED BY '<generated>'"
+    say "  [dry-run] GRANT ALL ON \`$DB\`.* TO '$DBUSER'@'$HOST'"
+else
+    admin_sql "CREATE DATABASE IF NOT EXISTS \`$DB\` CHARACTER SET utf8mb4"
+    if [ "$user_exists" = 0 ]; then
+        admin_sql "CREATE USER '$DBUSER'@'$HOST' IDENTIFIED BY '$PW'"
+    elif [ "$need_pw" = 1 ]; then
+        admin_sql "ALTER USER '$DBUSER'@'$HOST' IDENTIFIED BY '$PW'"
+    fi
+    admin_sql "GRANT ALL ON \`$DB\`.* TO '$DBUSER'@'$HOST'"
+    say "  ok"
+fi
+
+# --- 5. schema --------------------------------------------------------------
+step "Loading schema"
+if [ "$table_count" != 0 ]; then
+    say "  skipped: $DB already has $table_count tables (schema files may drop tables, so they are only loaded into an empty database)"
+else
+    for f in "${SCHEMAS[@]}"; do
+        if [ "$DRY_RUN" = 1 ]; then
+            say "  [dry-run] $ADMIN_CMD $DB < $f"
+        else
+            # shellcheck disable=SC2086
+            $ADMIN_CMD "$DB" < "$f"
+            say "  loaded $f"
+        fi
+    done
+    if [ "$DRY_RUN" = 0 ]; then
+        n=$(admin_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB'")
+        say "  $DB now has $n tables"
+    fi
+fi
+
+# --- 6. DSN -----------------------------------------------------------------
+step "Writing the DSN"
+if [ "$dsn_exists" = 1 ]; then
+    if [ "$need_pw" = 1 ]; then
+        say "  NOTE: [$DSN] exists but the password was reset; update its Password line by hand:"
+        say "        Password = $PW"
+    else
+        say "  skipped: [$DSN] already exists"
+    fi
+else
+    if [ "$DRY_RUN" = 1 ]; then
+        say "  [dry-run] append [$DSN] (Driver=$DRIVER, Server=$HOST, Database=$DB, User=$DBUSER, Password=<generated>) to $ODBC_INI; chmod 600"
+    else
+        [ -f "$ODBC_INI" ] && cp --backup=numbered "$ODBC_INI" "$ODBC_INI.bak"
+        ( umask 077
+          { printf '\n[%s]\n' "$DSN"
+            printf 'Description = prolog-mysql-store database %s\n' "$DB"
+            printf 'Driver      = %s\n' "$DRIVER"
+            printf 'Server      = %s\n' "$HOST"
+            printf 'Database    = %s\n' "$DB"
+            printf 'User        = %s\n' "$DBUSER"
+            printf 'Password    = %s\n' "$PW"
+          } >> "$ODBC_INI" )
+        chmod 600 "$ODBC_INI"
+        say "  added [$DSN] to $ODBC_INI (mode 600)"
+    fi
+fi
+
+# --- 7. test ----------------------------------------------------------------
+step "Testing the connection"
+if [ "$DRY_RUN" = 1 ]; then
+    say "  [dry-run] echo quit | isql -b $DSN"
+    say "  [dry-run] swipl odbc_connect($DSN, ...)"
+    say $'\nDry run finished; nothing was changed.'
+    exit 0
+fi
+if echo quit | isql -b "$DSN" >/dev/null 2>&1; then
+    say "  isql: connected"
+else
+    die "isql could not connect with DSN [$DSN]; run 'isql -v $DSN' to see why"
+fi
+if command -v swipl >/dev/null 2>&1; then
+    if swipl -q -g "odbc_connect('$DSN', C, []), odbc_disconnect(C), halt(0)" -t 'halt(1)' >/dev/null 2>&1; then
+        say "  SWI-Prolog odbc: connected"
+    else
+        die "isql connects but SWI-Prolog's odbc_connect fails (is swi-prolog-odbc installed?)"
+    fi
+fi
+
+cat <<EOF
+
+Done.  Use DSN '$DSN' as the connection id, for example:
+
+  :- asserta(user:file_search_path(library, '$SHARE/prolog')).
+  :- use_module(library(mysql_store)).
+  ?- store_connect($DSN, '$HOST', '$DB', '$DBUSER', '').
+EOF

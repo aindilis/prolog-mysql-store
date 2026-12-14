@@ -1,3 +1,12 @@
+prolog-mysql-store (1.0.2) unstable; urgency=medium
+
+  * New command prolog-mysql-store-setup: creates the database and user
+    (generated password), loads the schema into an empty database, adds an
+    ODBC DSN to ~/.odbc.ini (mode 600) and tests it with isql and
+    SWI-Prolog.  Safe to rerun; --dry-run shows the plan.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Mon, 14 Dec 2026 15:45:00 -0500
+
 prolog-mysql-store (1.0.1) unstable; urgency=medium
 
   * Fix store_retract/2: a duplicated line made update_stats/5 start with

@@ -18,6 +18,19 @@ Check that it loads (no database needed):
 Database setup (only on the machine that runs the store)
 --------------------------------------------------------
 
+The quick way:
+
+    sudo apt install mariadb-server odbc-mariadb unixodbc openssl
+    prolog-mysql-store-setup --dry-run     # see what it would do
+    prolog-mysql-store-setup               # do it
+
+It creates database prolog_store and user prolog with a generated
+password, loads the schema, adds DSN [prolog_store] to ~/.odbc.ini (mode
+600) and tests the connection.  --db, --user and --dsn change the names;
+--help lists the rest.  Running it again is safe.
+
+By hand, the same steps are:
+
 1. Install a server and the ODBC driver:
 
        sudo apt install mariadb-server odbc-mariadb unixodbc

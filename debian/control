@@ -10,7 +10,7 @@ Homepage: https://github.com/aindilis/prolog-mysql-store
 Package: prolog-mysql-store
 Architecture: all
 Depends: swi-prolog-nox (>= 9.0), swi-prolog-odbc
-Suggests: odbc-mariadb, mariadb-server, unixodbc
+Suggests: odbc-mariadb, mariadb-server, unixodbc, openssl
 Description: MySQL/MariaDB-backed persistent term store for SWI-Prolog
  prolog-mysql-store keeps Prolog terms, including nested terms, lists and
  terms with variables, in a MySQL or MariaDB database through ODBC, with
@@ -21,4 +21,6 @@ Description: MySQL/MariaDB-backed persistent term store for SWI-Prolog
  The library is installed under /usr/share/prolog-mysql-store/prolog;
  add that directory to the library search path to load
  library(mysql_store).  A database server and an ODBC driver are only
- needed on the machine that runs the store; see README.Debian.
+ needed on the machine that runs the store.  The prolog-mysql-store-setup
+ command creates the database, user and ODBC DSN, loads the schema and
+ tests the connection.
