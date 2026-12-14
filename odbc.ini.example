@@ -5,4 +5,4 @@ Server = localhost
 Port = 3306
 Database = prolog_store
 User = prolog
-Password = prolog123
+Password = CHANGE_ME
