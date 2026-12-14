@@ -1,3 +1,14 @@
+prolog-mysql-store (1.0.1) unstable; urgency=medium
+
+  * Fix store_retract/2: a duplicated line made update_stats/5 start with
+    a catch-all fact, so statistics were never recorded on the first
+    solution.  Removing it also clears the singleton and discontiguous
+    warnings at load time.
+  * Import only sha_hash/3 from library(sha), so the module's own
+    hash_atom/2 no longer triggers an override warning.
+
+ -- Andrew Dougherty <552578+aindilis@users.noreply.github.com>  Mon, 14 Dec 2026 15:15:00 -0500
+
 prolog-mysql-store (1.0.0) unstable; urgency=medium
 
   * Debian packaging (no debhelper; builds with dpkg-dev alone).  Library

@@ -29,7 +29,7 @@
 ]).
 
 :- use_module(library(odbc)).
-:- use_module(library(sha)).
+:- use_module(library(sha), [sha_hash/3]).   % own hash_atom/2 below
 :- use_module(library(lists)).
 :- use_module(library(apply)).
 
@@ -415,7 +415,6 @@ store_retract(ConnectionId, Pattern) :-
     retractall(predicate_cache(Context, Functor, Arity, CachedTerm)),
     
     % Update stats
-    update_stats(ConnectionId, ContextId, Functor, Arity, retract).
     update_stats(ConnectionId, ContextId, Functor, Arity, retract).
 
 %! store_retractall(+ConnectionId, +Pattern) is det.
