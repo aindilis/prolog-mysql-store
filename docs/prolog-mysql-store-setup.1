@@ -1,0 +1,128 @@
+.TH PROLOG-MYSQL-STORE-SETUP 1 "December 2026" "prolog-mysql-store 1.0.4" "User Commands"
+.SH NAME
+prolog-mysql-store-setup \- create a database, user and ODBC DSN for prolog-mysql-store
+.SH SYNOPSIS
+.B prolog-mysql-store-setup
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B prolog-mysql-store-setup
+prepares a MariaDB or MySQL database for prolog-mysql-store, for the user
+who runs it.  It:
+.IP 1. 3
+checks that the database client, unixODBC and openssl are installed, and
+finds the MariaDB or MySQL ODBC driver;
+.IP 2. 3
+creates the database and a database user with a generated password, unless
+they exist;
+.IP 3. 3
+loads the schema, but only into an empty database (schema files may drop
+tables);
+.IP 4. 3
+adds the DSN to
+.I ~/.odbc.ini
+(mode 600), unless a section of that name exists;
+.IP 5. 3
+tests the connection with
+.BR isql (1)
+and with SWI-Prolog's
+.BR odbc_connect/3 .
+.PP
+It shows its plan and asks before changing anything.  Running it again is
+safe: existing databases, users and DSNs are left alone, and an existing
+user's password is only changed with
+.BR \-\-reset\-password .
+.PP
+Administrative statements run through
+.B sudo mariadb
+by default, which on Debian logs in as the database root user through the
+system's root account.
+.SH OPTIONS
+.TP
+.BI \-\-db " NAME"
+Database name.  Default
+.BR prolog_store .
+.TP
+.BI \-\-user " NAME"
+Database user, created as
+.IB NAME @localhost .
+Default
+.BR prolog .
+.TP
+.BI \-\-dsn " NAME"
+ODBC data source name.  Default: the database name.  This is also the
+connection id that prolog-mysql-store's
+.B store_*
+predicates take.
+.TP
+.BI \-\-schema " FILE"
+SQL file to load into an empty database.  Repeat for several; they load in
+order.  Default
+.IR /usr/share/prolog-mysql-store/sql/schema.sql .
+.TP
+.BI \-\-driver " NAME"
+ODBC driver name as registered in
+.IR /etc/odbcinst.ini .
+Default: detected, preferring
+.BR "MariaDB Unicode" .
+.TP
+.BI \-\-admin\-cmd " CMD"
+Command that opens an administrative SQL session.  Default
+.BR "sudo mariadb" .
+.TP
+.BI \-\-odbc\-ini " FILE"
+Where to write the DSN.  Default
+.IR ~/.odbc.ini .
+.TP
+.B \-\-reset\-password
+If the database user exists but there is no DSN holding its password,
+give it a new one.  Other DSNs using that user then need the new password.
+.TP
+.B \-\-dry\-run
+Show what would be done; change nothing.
+.TP
+.BR \-y ", " \-\-yes
+Don't ask for confirmation.
+.TP
+.BR \-h ", " \-\-help
+Print the options and exit.
+.PP
+Names may use only letters, digits and underscores.
+.SH EXIT STATUS
+0 on success or when nothing needed doing; 1 on an error; 2 when a
+required package or the ODBC driver is missing (the message names the
+.B apt install
+line).
+.SH FILES
+.TP
+.I ~/.odbc.ini
+DSNs written here; the file holds passwords, so it is kept mode 600.  A
+numbered backup is made before it is changed.
+.TP
+.I /usr/share/prolog-mysql-store/sql/schema.sql
+The default schema.
+.SH EXAMPLES
+See the plan without changing anything:
+.PP
+.nf
+  prolog-mysql-store-setup \-\-dry\-run
+.fi
+.PP
+A database for another program, with its own schema files after the
+store's:
+.PP
+.nf
+  prolog-mysql-store-setup \-\-db myapp \-\-user myapp \-\-dsn myapp \e
+    \-\-schema /usr/share/prolog-mysql-store/sql/schema.sql \e
+    \-\-schema myapp-extra.sql
+.fi
+.SH NOTES
+Debian's MariaDB listens only on this machine by default.
+.I /usr/share/doc/prolog-mysql-store/INSTALL.txt
+shows how to make that explicit and check it.
+.SH SEE ALSO
+.BR isql (1),
+.BR odbcinst (1),
+.BR mariadb (1).
+.PP
+.I /usr/share/doc/prolog-mysql-store/
+README.md, INSTALL.txt, README.Debian.

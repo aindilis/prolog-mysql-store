@@ -73,6 +73,8 @@ shows only "localhost" in the Host column.
 4. Create a database, user and DSN
 ----------------------------------
 
+("man prolog-mysql-store-setup" describes every option.)
+
 prolog-mysql-store-setup does this for the user who runs it.  See what it
 would do first:
 
